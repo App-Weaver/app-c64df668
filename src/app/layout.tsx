@@ -15,12 +15,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "App",
-  description: "Built with App Weaver.",
+  title: "Sigma 20 — 20-Question Math Gauntlet",
+  description:
+    "Solve 20 escalating free-form math questions across Algebra, Geometry, Linear Equations, and Calculus.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#4F46E5",
+  themeColor: "#0D9488",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">
+      <body className="flex min-h-full flex-col bg-[#070B16] text-slate-100">
         {children}
         <UpdateNotice />
         <Analytics />
