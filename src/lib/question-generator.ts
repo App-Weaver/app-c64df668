@@ -1,4 +1,4 @@
-import type { AnswerType } from "./math-evaluator";
+import { checkMathAnswer, type AnswerType } from "./math-evaluator";
 
 export type MathTopic = "algebra" | "geometry" | "linear" | "calculus";
 
@@ -142,6 +142,26 @@ function canonicalTerm(coeff: number, variable = "", isFirst = false): string {
   return `${sign}${mag}${variable}`;
 }
 
+/**
+ * Picks format examples guaranteed never to match the question's actual answer,
+ * so placeholders and subprompts never leak the solution.
+ */
+function pickNonAnswerExamples(
+  candidates: readonly string[],
+  expectedAnswer: string,
+  answerType: AnswerType,
+  count = 1,
+): string[] {
+  const safe: string[] = [];
+  for (const candidate of candidates) {
+    if (!checkMathAnswer(candidate, expectedAnswer, answerType).correct) {
+      safe.push(candidate);
+      if (safe.length === count) break;
+    }
+  }
+  return safe;
+}
+
 // ---------- TIER 1: ALGEBRA (Q1–Q5) ----------
 
 function makeAlgebraTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">> {
@@ -152,14 +172,21 @@ function makeAlgebraTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index"
     const b = rng.pick([-11, -9, -7, -5, -3, 4, 6, 8, 10, 12]);
     const c = a * x + b;
     const eq = `${a}x${signedTerm(b)} = ${c}`;
+    const expectedAnswer = String(x);
+    const [ex1, ex2] = pickNonAnswerExamples(
+      ["12", "-8", "15", "-11"],
+      expectedAnswer,
+      "number",
+      2,
+    );
     return {
       topic: "algebra",
       tierLabel: "Stage 1 · Algebra",
       prompt: `Solve for x:  ${eq}`,
       answerType: "number",
-      expectedAnswer: String(x),
-      displayAnswer: String(x).replace("-", "−"),
-      placeholder: "e.g. 4 or -3",
+      expectedAnswer,
+      displayAnswer: expectedAnswer.replace("-", "−"),
+      placeholder: `e.g. ${ex1} or ${ex2}`,
       hint: `Isolate ${a}x first by ${b >= 0 ? `subtracting ${b}` : `adding ${Math.abs(b)}`} from both sides.`,
       solutionSteps: [
         `${a}x = ${c} ${b >= 0 ? `− ${b}` : `+ ${Math.abs(b)}`} = ${c - b}`,
@@ -254,6 +281,11 @@ function makeAlgebraTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index"
     const constTerm = a * b + d;
     const displayAns = `${signedTerm(xCoeff, "x", true)}${signedTerm(constTerm)}`;
     const canonicalAns = `${canonicalTerm(xCoeff, "x", true)}${canonicalTerm(constTerm)}`;
+    const [exampleExpr] = pickNonAnswerExamples(
+      ["11x - 4", "8x + 7", "13x + 2"],
+      canonicalAns,
+      "expression",
+    );
     return {
       topic: "algebra",
       tierLabel: "Stage 1 · Algebra",
@@ -262,7 +294,7 @@ function makeAlgebraTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index"
       answerType: "expression",
       expectedAnswer: canonicalAns,
       displayAnswer: displayAns,
-      placeholder: "e.g. 5x + 3",
+      placeholder: `e.g. ${exampleExpr}`,
       hint: "Distribute the factor across the parentheses, then combine like terms.",
       solutionSteps: [
         `Distribute: ${a}x${signedTerm(a * b)} + ${c}x${signedTerm(d)}`,
@@ -363,15 +395,21 @@ function makeGeometryTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const askArea = rng.next() > 0.45;
     if (askArea) {
       const coeff = r * r;
+      const expectedAnswer = `${coeff}pi`;
+      const [examplePi] = pickNonAnswerExamples(
+        ["7pi", "11pi", "13pi"],
+        expectedAnswer,
+        "number",
+      );
       return {
         topic: "geometry",
         tierLabel: "Stage 2 · Geometry",
         prompt: `Find the area of a circle with radius r = ${r}.`,
-        subprompt: "Answer in terms of π (e.g. 9pi) or decimal",
+        subprompt: `Answer in terms of π (e.g. ${examplePi}) or decimal`,
         answerType: "number",
-        expectedAnswer: `${coeff}pi`,
+        expectedAnswer,
         displayAnswer: `${coeff}π`,
-        placeholder: `e.g. ${coeff}pi`,
+        placeholder: `e.g. ${examplePi}`,
         hint: "Area of a circle: A = πr².",
         solutionSteps: [`A = π · ${r}² = ${coeff}π (≈ ${(coeff * Math.PI).toFixed(2)})`],
         diagram: { kind: "circle", radius: String(r), highlight: "area" },
@@ -379,15 +417,21 @@ function makeGeometryTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
       };
     }
     const coeff = 2 * r;
+    const expectedAnswer = `${coeff}pi`;
+    const [examplePi] = pickNonAnswerExamples(
+      ["5pi", "9pi", "15pi"],
+      expectedAnswer,
+      "number",
+    );
     return {
       topic: "geometry",
       tierLabel: "Stage 2 · Geometry",
       prompt: `Find the circumference of a circle with radius r = ${r}.`,
-      subprompt: "Answer in terms of π (e.g. 6pi) or decimal",
+      subprompt: `Answer in terms of π (e.g. ${examplePi}) or decimal`,
       answerType: "number",
-      expectedAnswer: `${coeff}pi`,
+      expectedAnswer,
       displayAnswer: `${coeff}π`,
-      placeholder: `e.g. ${coeff}pi`,
+      placeholder: `e.g. ${examplePi}`,
       hint: "Circumference of a circle: C = 2πr.",
       solutionSteps: [`C = 2π · ${r} = ${coeff}π (≈ ${(coeff * Math.PI).toFixed(2)})`],
       diagram: { kind: "circle", radius: String(r), highlight: "circumference" },
@@ -477,15 +521,21 @@ function makeGeometryTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const r = rng.int(2, 6);
     const h = rng.int(3, 9);
     const vol = r * r * h;
+    const expectedAnswer = `${vol}pi`;
+    const [examplePi] = pickNonAnswerExamples(
+      ["15pi", "21pi", "35pi"],
+      expectedAnswer,
+      "number",
+    );
     return {
       topic: "geometry",
       tierLabel: "Stage 2 · Geometry",
       prompt: `Find the volume of a cylinder with radius r = ${r} and height h = ${h}.`,
-      subprompt: "Answer in terms of π (e.g. 24pi) or decimal",
+      subprompt: `Answer in terms of π (e.g. ${examplePi}) or decimal`,
       answerType: "number",
-      expectedAnswer: `${vol}pi`,
+      expectedAnswer,
       displayAnswer: `${vol}π`,
-      placeholder: `e.g. ${vol}pi`,
+      placeholder: `e.g. ${examplePi}`,
       hint: "Cylinder volume: V = πr²h.",
       solutionSteps: [`V = π · ${r}² · ${h} = ${r * r} · ${h}π = ${vol}π`],
       basePoints: 155,
@@ -508,6 +558,12 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     const x2 = x1 + dx;
     const y2 = y1 + dy;
     const frac = formatFraction(dy, dx);
+    const [ex1, ex2] = pickNonAnswerExamples(
+      ["5/7", "-7/4", "4/7", "-5/3"],
+      frac.canonical,
+      "number",
+      2,
+    );
     return {
       topic: "linear",
       tierLabel: "Stage 3 · Linear Eq",
@@ -515,7 +571,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
       answerType: "number",
       expectedAnswer: frac.canonical,
       displayAnswer: frac.display,
-      placeholder: "e.g. 3/2 or -2",
+      placeholder: `e.g. ${ex1} or ${ex2}`,
       hint: "Slope formula: m = (y₂ − y₁) / (x₂ − x₁).",
       solutionSteps: [
         `m = (${y2} − ${y1}) / (${x2} − ${x1}) = ${dy} / ${dx}`,
@@ -557,6 +613,12 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     // Original slope is -a/b, perpendicular slope is b/a
     const perp = formatFraction(b, a);
     const orig = formatFraction(-a, b);
+    const [ex1, ex2] = pickNonAnswerExamples(
+      ["5/7", "-3/7", "7/4", "-4/7"],
+      perp.canonical,
+      "number",
+      2,
+    );
     return {
       topic: "linear",
       tierLabel: "Stage 3 · Linear Eq",
@@ -564,7 +626,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
       answerType: "number",
       expectedAnswer: perp.canonical,
       displayAnswer: perp.display,
-      placeholder: "e.g. 2/3 or -1/2",
+      placeholder: `e.g. ${ex1} or ${ex2}`,
       hint: "Rewrite in y = mx + b form, then take the negative reciprocal −1/m.",
       solutionSteps: [
         `Original slope m₁ = −A/B = ${orig.display}`,
@@ -641,15 +703,21 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     const b2 = y - m2 * x;
     const l1 = `y = ${signedTerm(m1, "x", true)}${signedTerm(b1)}`;
     const l2 = `y = ${signedTerm(m2, "x", true)}${signedTerm(b2)}`;
+    const expectedAnswer = `(${x}, ${y})`;
+    const [examplePair] = pickNonAnswerExamples(
+      ["(7, -8)", "(-6, 9)", "(8, 3)"],
+      expectedAnswer,
+      "pair",
+    );
     return {
       topic: "linear",
       tierLabel: "Stage 3 · Linear Eq",
       prompt: `Find the intersection point (x, y) of:\n${l1}  and  ${l2}`,
       subprompt: "Format as (x, y)",
       answerType: "pair",
-      expectedAnswer: `(${x}, ${y})`,
-      displayAnswer: `(${x}, ${y})`,
-      placeholder: "e.g. (2, -1)",
+      expectedAnswer,
+      displayAnswer: expectedAnswer,
+      placeholder: `e.g. ${examplePair}`,
       hint: "Set the two right-hand expressions equal to find x, then substitute for y.",
       solutionSteps: [
         `(${m1} − (${m2}))x = ${b2} − (${b1}) ⇒ ${m1 - m2}x = ${b2 - b1} ⇒ x = ${x}`,
@@ -704,15 +772,21 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const dc = c;
     const displayAns = `${signedTerm(da, "x²", true)}${signedTerm(db, "x")}${signedTerm(dc)}`;
     const canonicalAns = `${canonicalTerm(da, "x^2", true)}${canonicalTerm(db, "x")}${canonicalTerm(dc)}`;
+    const [subEx, phEx] = pickNonAnswerExamples(
+      ["5x^2 - 7x + 3", "8x^2 + 3x - 9", "4x^2 - 9x + 1"],
+      canonicalAns,
+      "expression",
+      2,
+    );
     return {
       topic: "calculus",
       tierLabel: "Stage 4 · Calculus",
       prompt: `Find f'(x) for  f(x) = ${fStr}`,
-      subprompt: "Write expression using ^ for powers (e.g. 6x^2 - 4x + 5)",
+      subprompt: `Write expression using ^ for powers (e.g. ${subEx})`,
       answerType: "expression",
       expectedAnswer: canonicalAns,
       displayAnswer: displayAns,
-      placeholder: "e.g. 6x^2 - 4x + 2",
+      placeholder: `e.g. ${phEx}`,
       hint: "Power rule: d/dx(k·xⁿ) = k·n·xⁿ⁻¹. Constants differentiate to 0.",
       solutionSteps: [
         `d/dx(${a}x³) = ${da}x²,  d/dx(${b}x²) = ${db}x,  d/dx(${c}x) = ${dc}`,
