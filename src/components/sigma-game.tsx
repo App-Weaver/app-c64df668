@@ -29,6 +29,7 @@ import {
 } from "@/lib/modifiers";
 import {
   generateGauntlet,
+  generatePracticeGauntlet,
   TOPIC_META,
   type MathQuestion,
   type MathTopic,
@@ -119,6 +120,7 @@ export function SigmaGame() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const autoAdvanceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
+  const recentPracticePromptsRef = useRef<string[]>([]);
 
   // Hydrate client-side meta, sound preference, profile, and hub bridge
   useEffect(() => {
@@ -335,9 +337,46 @@ export function SigmaGame() {
       const seed =
         targetMode === "daily"
           ? `daily-${dateNow}`
-          : `classic-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+          : `practice-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 
-      const deck = generateGauntlet(seed);
+      let deck: MathQuestion[];
+      if (targetMode === "daily") {
+        deck = generateGauntlet(seed);
+      } else {
+        const dailyPrompts = generateGauntlet(`daily-${dateNow}`).map((q) => q.prompt);
+        let storedPrev: string[] = [];
+        if (typeof window !== "undefined") {
+          try {
+            const raw = window.sessionStorage.getItem("sigma20_last_practice_prompts");
+            if (raw) {
+              const parsed = JSON.parse(raw) as unknown;
+              if (Array.isArray(parsed)) {
+                storedPrev = parsed.filter((x): x is string => typeof x === "string");
+              }
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+        const exclude = new Set<string>([
+          ...dailyPrompts,
+          ...recentPracticePromptsRef.current,
+          ...storedPrev,
+        ]);
+        deck = generatePracticeGauntlet(seed, exclude);
+        const nextPrompts = deck.map((q) => q.prompt);
+        recentPracticePromptsRef.current = nextPrompts;
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem(
+              "sigma20_last_practice_prompts",
+              JSON.stringify(nextPrompts),
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
       setMode(targetMode);
       setQuestions(deck);
       setQIndex(0);
@@ -728,7 +767,7 @@ export function SigmaGame() {
     const title =
       mode === "daily"
         ? `Sigma 20 · Daily ${localDateKey}`
-        : `Sigma 20 · Classic Run`;
+        : `Sigma 20 · Practice 20`;
     const text = `${title}\n${correctCount}/20 · ${score.toLocaleString()} pts · ${bestStreak}🔥\n${grid}`;
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text).then(() => {
@@ -902,15 +941,17 @@ export function SigmaGame() {
             <button
               type="button"
               onClick={() => startRun("classic")}
-              className="flex min-h-[54px] w-full items-center justify-between rounded-2xl border border-slate-700/90 bg-slate-900/90 px-5 py-3 text-left text-white transition hover:border-teal-400/50 hover:bg-slate-800/90 active:scale-[0.98]"
+              className="flex min-h-[54px] w-full items-center justify-between rounded-2xl border border-slate-700/90 bg-slate-900/90 px-5 py-3 text-left text-white transition hover:border-sky-400/60 hover:bg-slate-800/90 active:scale-[0.98]"
             >
               <div>
-                <p className="text-sm font-extrabold">Classic 20 Run</p>
+                <p className="text-sm font-extrabold">Practice 20 (Random Round)</p>
                 <p className="text-[11px] text-slate-400">
-                  Fresh randomized gauntlet with tactical Mod Drafts
+                  20 random questions · different from Daily · fresh every round
                 </p>
               </div>
-              <span className="font-mono text-sm font-bold text-teal-300">NEW</span>
+              <span className="rounded-lg bg-sky-500/15 px-2 py-1 font-mono text-[11px] font-bold text-sky-300">
+                PRACTICE
+              </span>
             </button>
 
             <div className="flex items-center justify-between pt-1 text-xs text-slate-400">
@@ -953,17 +994,28 @@ export function SigmaGame() {
           {/* Top Compact HUD */}
           <header className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  clearAutoAdvance();
-                  setScreen("home");
-                }}
-                aria-label="Return to menu"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-sm text-slate-300 transition hover:text-white active:scale-95"
-              >
-                ←
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearAutoAdvance();
+                    setScreen("home");
+                  }}
+                  aria-label="Return to menu"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-sm text-slate-300 transition hover:text-white active:scale-95"
+                >
+                  ←
+                </button>
+                <span
+                  className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-extrabold tracking-wider uppercase ${
+                    mode === "daily"
+                      ? "border-teal-400/35 bg-teal-500/15 text-teal-300"
+                      : "border-sky-400/35 bg-sky-500/15 text-sky-300"
+                  }`}
+                >
+                  {mode === "daily" ? "Daily" : "Practice"}
+                </span>
+              </div>
 
               {/* Shields */}
               <div className="flex items-center gap-1" aria-label={`${shields} shields remaining`}>
@@ -1477,10 +1529,12 @@ export function SigmaGame() {
           <div className="space-y-2 pt-1">
             <button
               type="button"
-              onClick={() => startRun(mode === "daily" ? "classic" : "classic")}
+              onClick={() => startRun("classic")}
               className="min-h-[56px] w-full rounded-2xl bg-teal-500 text-base font-black text-slate-950 shadow-xl shadow-teal-500/25 transition hover:bg-teal-400 active:scale-[0.98]"
             >
-              Play Again (New 20) ↻
+              {mode === "daily"
+                ? "Play Practice 20 (Fresh Random) ↻"
+                : "New Practice Round (20 Fresh) ↻"}
             </button>
             <div className="grid grid-cols-3 gap-2">
               <button

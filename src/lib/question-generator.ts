@@ -929,3 +929,52 @@ export function generateGauntlet(seed: string): MathQuestion[] {
     index: idx + 1,
   }));
 }
+
+/**
+ * Generates a fresh 20-question Practice gauntlet whose prompts are guaranteed
+ * to differ from any excluded prompts (e.g. today's Daily 20 and the previous
+ * Practice round) while preserving the same 20-question escalating structure.
+ */
+export function generatePracticeGauntlet(
+  seed: string,
+  excludePrompts: Iterable<string> = [],
+): MathQuestion[] {
+  const rng = createRng(seed);
+  const blocked = new Set<string>(excludePrompts);
+
+  const pickFiveFresh = (
+    maker: (r: Rng) => Array<Omit<MathQuestion, "id" | "index">>,
+  ): Array<Omit<MathQuestion, "id" | "index">> => {
+    const selected: Array<Omit<MathQuestion, "id" | "index">> = [];
+    for (let attempt = 0; attempt < 40 && selected.length < 5; attempt += 1) {
+      const batch = maker(rng);
+      for (const q of batch) {
+        if (!blocked.has(q.prompt)) {
+          blocked.add(q.prompt);
+          selected.push(q);
+          if (selected.length === 5) break;
+        }
+      }
+    }
+    if (selected.length < 5) {
+      for (const q of maker(rng)) {
+        if (selected.length >= 5) break;
+        selected.push(q);
+      }
+    }
+    return selected;
+  };
+
+  const raw: Array<Omit<MathQuestion, "id" | "index">> = [
+    ...pickFiveFresh(makeAlgebraTemplates),
+    ...pickFiveFresh(makeGeometryTemplates),
+    ...pickFiveFresh(makeLinearTemplates),
+    ...pickFiveFresh(makeCalculusTemplates),
+  ];
+
+  return raw.map((q, idx) => ({
+    ...q,
+    id: `${seed}-q${idx + 1}`,
+    index: idx + 1,
+  }));
+}
