@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: "Sigma 20 — 20-Question Math Gauntlet",
   description:
     "Solve 20 escalating free-form math questions across Algebra, Geometry, Linear Equations, and Calculus.",
+  appleWebApp: {
+    capable: true,
+    title: "Sigma 20",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
