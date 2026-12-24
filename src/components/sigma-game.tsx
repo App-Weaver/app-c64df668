@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { DrawPad } from "@/components/draw-pad";
 import { GeometryDiagram } from "@/components/geometry-diagram";
 import { LeaderboardModal, type ProfileState } from "@/components/leaderboard-modal";
 import { MathKeypad } from "@/components/math-keypad";
@@ -82,6 +83,8 @@ export function SigmaGame() {
   const [inputValue, setInputValue] = useState("");
   const [parseHint, setParseHint] = useState<string | null>(null);
   const [useNativeKeyboard, setUseNativeKeyboard] = useState(false);
+  const [drawPadOpen, setDrawPadOpen] = useState(false);
+  const [drawPadHasInk, setDrawPadHasInk] = useState(false);
 
   const [shields, setShields] = useState(MAX_STARTING_SHIELDS);
   const [score, setScore] = useState(0);
@@ -396,6 +399,8 @@ export function SigmaGame() {
       setFeedback(null);
       setAiExplanation(null);
       setAiError(null);
+      setDrawPadOpen(false);
+      setDrawPadHasInk(false);
       setSubmitStatus("idle");
       const now = Date.now();
       setRunStartMs(now);
@@ -421,6 +426,8 @@ export function SigmaGame() {
       setParseHint(null);
       setOverclock(false);
       setHintRevealed(false);
+      setDrawPadOpen(false);
+      setDrawPadHasInk(false);
 
       if (latestShields <= 0) {
         finishRun(latestOutcomes, latestScore, latestBestStreak, false);
@@ -433,8 +440,8 @@ export function SigmaGame() {
         return;
       }
 
-      // After Q5 (index 4), Q10 (index 9), Q15 (index 14): trigger tactical Mod Draft!
-      if (nextIndex === 5 || nextIndex === 10 || nextIndex === 15) {
+      // After Q4, Q8, Q12, Q16 (between each of the 5 stages): trigger tactical Mod Draft!
+      if (nextIndex === 4 || nextIndex === 8 || nextIndex === 12 || nextIndex === 16) {
         playStageClearSound();
         const opts = pickDraftOptions(
           Date.now() + nextIndex * 97,
@@ -600,7 +607,7 @@ export function SigmaGame() {
   // Global keyboard support so desktop players fly through questions with physical keyboard
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (leaderboardOpen) return;
+      if (leaderboardOpen || drawPadOpen) return;
       if (screen !== "playing") return;
 
       if (feedback) {
@@ -641,6 +648,7 @@ export function SigmaGame() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     leaderboardOpen,
+    drawPadOpen,
     screen,
     feedback,
     advanceAfterFeedback,
@@ -758,7 +766,7 @@ export function SigmaGame() {
         return o.correct ? (o.overclocked ? "🟨" : "🟩") : "🟥";
       })
       .reduce<string[]>((rows, cell, idx) => {
-        const rowIdx = Math.floor(idx / 5);
+        const rowIdx = Math.floor(idx / 4);
         rows[rowIdx] = (rows[rowIdx] ?? "") + cell;
         return rows;
       }, [])
@@ -786,7 +794,7 @@ export function SigmaGame() {
   const todayDailyRecord = meta.dailyCompletedScores[localDateKey];
 
   const domainBreakdown = useMemo(() => {
-    const topics: MathTopic[] = ["algebra", "geometry", "linear", "calculus"];
+    const topics: MathTopic[] = ["algebra", "geometry", "statistics", "linear", "calculus"];
     return topics.map((t) => {
       const list = outcomes.filter((o) => o.question.topic === t);
       const solved = list.filter((o) => o.correct).length;
@@ -861,7 +869,7 @@ export function SigmaGame() {
             <div className="rounded-2xl border border-slate-800/90 bg-[#12192E] p-4 shadow-inner">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                  4 Escalating Tiers · 20 Questions
+                  5 Escalating Tiers · 20 Questions
                 </span>
                 <span className="rounded-full bg-teal-500/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-teal-300">
                   3 Shields
@@ -869,19 +877,21 @@ export function SigmaGame() {
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {(["algebra", "geometry", "linear", "calculus"] as MathTopic[]).map((t, i) => {
+                {(["algebra", "geometry", "statistics", "linear", "calculus"] as MathTopic[]).map((t, i) => {
                   const info = TOPIC_META[t];
                   return (
                     <div
                       key={t}
-                      className={`rounded-xl border px-3 py-2.5 ${info.bg} ${info.border}`}
+                      className={`rounded-xl border px-3 py-2 ${info.bg} ${info.border} ${
+                        i === 4 ? "col-span-2" : ""
+                      }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className={`text-xs font-extrabold ${info.color}`}>
                           {info.label}
                         </span>
                         <span className="font-mono text-[10px] font-bold text-slate-400">
-                          Q{i * 5 + 1}–{i * 5 + 5}
+                          Q{i * 4 + 1}–{i * 4 + 4}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-slate-300/80">
@@ -1063,9 +1073,11 @@ export function SigmaGame() {
                       ? "bg-sky-400"
                       : q.topic === "geometry"
                         ? "bg-emerald-400"
-                        : q.topic === "linear"
-                          ? "bg-amber-400"
-                          : "bg-violet-400";
+                        : q.topic === "statistics"
+                          ? "bg-fuchsia-400"
+                          : q.topic === "linear"
+                            ? "bg-amber-400"
+                            : "bg-violet-400";
                 }
                 return (
                   <div
@@ -1112,6 +1124,24 @@ export function SigmaGame() {
                       ARMOR
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playToggleSound(true);
+                      setDrawPadOpen(true);
+                    }}
+                    disabled={Boolean(feedback)}
+                    aria-label="Open scratchpad draw pad"
+                    className="relative flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:border-teal-400/50 hover:text-teal-200 active:scale-95 disabled:opacity-45"
+                  >
+                    <span>✎ Pad</span>
+                    {drawPadHasInk && (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-teal-400"
+                      />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={handleRevealHint}
@@ -1413,18 +1443,18 @@ export function SigmaGame() {
                 {Math.floor(runDurationSec / 60)}:{String(runDurationSec % 60).padStart(2, "0")}
               </p>
 
-              {/* 4 Domain Breakdown Bars */}
-              <div className="mt-4 grid grid-cols-4 gap-1.5">
+              {/* 5 Domain Breakdown Bars */}
+              <div className="mt-4 grid grid-cols-5 gap-1.5">
                 {domainBreakdown.map((d) => {
                   const info = TOPIC_META[d.topic];
                   return (
                     <div
                       key={d.topic}
-                      className={`rounded-xl border px-1.5 py-2 ${info.bg} ${info.border}`}
+                      className={`rounded-xl border px-1 py-2 ${info.bg} ${info.border}`}
                     >
                       <p className={`text-[10px] font-extrabold ${info.color}`}>{info.short}</p>
                       <p className="font-mono text-sm font-black text-white">
-                        {d.solved}/{d.attempted || 5}
+                        {d.solved}/{d.attempted || 4}
                       </p>
                     </div>
                   );
@@ -1577,6 +1607,19 @@ export function SigmaGame() {
           guestId={meta.guestId}
           guestName={meta.guestDisplayName}
           onDisplayNameUpdated={handleDisplayNameUpdated}
+        />
+      )}
+
+      {/* Interactive Scratchpad Draw Pad */}
+      {screen === "playing" && currentQuestion && (
+        <DrawPad
+          open={drawPadOpen}
+          onClose={() => setDrawPadOpen(false)}
+          questionKey={currentQuestion.id}
+          questionLabel={`Q${currentQuestion.index}/20 · ${TOPIC_META[currentQuestion.topic].label}`}
+          questionPrompt={currentQuestion.prompt}
+          subprompt={currentQuestion.subprompt}
+          onInkChange={setDrawPadHasInk}
         />
       )}
     </div>

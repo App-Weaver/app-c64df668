@@ -39,7 +39,7 @@ export const ALL_MODIFIERS: RunModifier[] = [
   {
     id: "calculus_amp",
     name: "Higher-Order Amp",
-    badge: "1.4× T3–T4",
+    badge: "1.4× T4–T5",
     description: "Boost Linear Equations & Calculus base points by +40%.",
     accent: "violet",
   },

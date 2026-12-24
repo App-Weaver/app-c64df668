@@ -47,6 +47,7 @@ export function createDefaultMeta(): MetaProgress {
     topicSolves: {
       algebra: 0,
       geometry: 0,
+      statistics: 0,
       linear: 0,
       calculus: 0,
     },
@@ -117,6 +118,13 @@ export function computeMilestones(meta: MetaProgress): Milestone[] {
       description: "Solve 15 Geometry questions",
       current: meta.topicSolves.geometry,
       target: 15,
+    },
+    {
+      id: "statistics_analyst",
+      title: "Data Whisperer",
+      description: "Solve 12 Statistics questions",
+      current: meta.topicSolves.statistics,
+      target: 12,
     },
     {
       id: "linear_weaver",

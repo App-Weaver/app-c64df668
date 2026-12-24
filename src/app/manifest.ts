@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Sigma 20 — 20-Question Math Gauntlet",
     short_name: "Sigma 20",
     description:
-      "Solve 20 escalating free-form math questions across Algebra, Geometry, Linear Equations, and Calculus.",
+      "Solve 20 escalating free-form math questions across Algebra, Geometry, Statistics, Linear Equations, and Calculus.",
     start_url: "/",
     display: "standalone",
     background_color: "#070B16",

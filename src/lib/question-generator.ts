@@ -1,6 +1,6 @@
 import { checkMathAnswer, type AnswerType } from "./math-evaluator";
 
-export type MathTopic = "algebra" | "geometry" | "linear" | "calculus";
+export type MathTopic = "algebra" | "geometry" | "statistics" | "linear" | "calculus";
 
 export type DiagramSpec =
   | { kind: "right-triangle"; a: string; b: string; c: string; unknown: "a" | "b" | "c" }
@@ -45,6 +45,14 @@ export const TOPIC_META: Record<
     bg: "bg-emerald-500/15",
     border: "border-emerald-400/35",
     hex: "#10B981",
+  },
+  statistics: {
+    label: "Statistics",
+    short: "STAT",
+    color: "text-fuchsia-300",
+    bg: "bg-fuchsia-500/15",
+    border: "border-fuchsia-400/35",
+    hex: "#E879F9",
   },
   linear: {
     label: "Linear Eq",
@@ -330,10 +338,10 @@ function makeAlgebraTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index"
   };
 
   const pool = rng.shuffle([qLinear, qBothSides, qPolyEval, qQuadratic, qSimplify, qExponent]);
-  return pool.slice(0, 5).map((fn) => fn());
+  return pool.slice(0, 4).map((fn) => fn());
 }
 
-// ---------- TIER 2: GEOMETRY (Q6–Q10) ----------
+// ---------- TIER 2: GEOMETRY (Q5–Q8) ----------
 
 function makeGeometryTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">> {
   // 1. Pythagorean theorem (scaled Pythagorean triples)
@@ -543,10 +551,251 @@ function makeGeometryTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
   };
 
   const pool = rng.shuffle([qPythagoras, qCircle, qTrapezoid, qAngles, qDistance, qCylinder]);
-  return pool.slice(0, 5).map((fn) => fn());
+  return pool.slice(0, 4).map((fn) => fn());
 }
 
-// ---------- TIER 3: LINEAR EQUATIONS & SYSTEMS (Q11–Q15) ----------
+// ---------- TIER 3: STATISTICS (Q9–Q12) ----------
+
+function makeStatisticsTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">> {
+  // 1. Arithmetic mean of a dataset
+  const qMean = (): Omit<MathQuestion, "id" | "index"> => {
+    const n = rng.pick([5, 6]);
+    const mean = rng.int(10, 26);
+    const deltas: number[] = [];
+    let running = 0;
+    for (let i = 0; i < n - 1; i += 1) {
+      const d = rng.int(-6, 6);
+      deltas.push(d);
+      running += d;
+    }
+    deltas.push(-running);
+    const data = rng.shuffle(deltas.map((d) => mean + d));
+    const sum = data.reduce((acc, v) => acc + v, 0);
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: `Find the mean (average) of:\n${data.join(", ")}`,
+      answerType: "number",
+      expectedAnswer: String(mean),
+      displayAnswer: String(mean),
+      placeholder: "Enter mean",
+      hint: `Add all ${n} values together, then divide the total by ${n}.`,
+      solutionSteps: [
+        `Sum = ${data.join(" + ")} = ${sum}`,
+        `Mean = ${sum} / ${n} = ${mean}`,
+      ],
+      basePoints: 155,
+    };
+  };
+
+  // 2. Median of an unsorted dataset
+  const qMedian = (): Omit<MathQuestion, "id" | "index"> => {
+    const n = rng.pick([5, 6]);
+    const start = rng.int(3, 18);
+    const sorted: number[] = [start];
+    for (let i = 1; i < n; i += 1) {
+      sorted.push(sorted[i - 1] + rng.int(1, 7));
+    }
+    let shuffled = rng.shuffle(sorted);
+    if (shuffled.every((v, idx) => v === sorted[idx])) {
+      shuffled = [...sorted].reverse();
+    }
+    const isOdd = n % 2 === 1;
+    const medNum = isOdd
+      ? sorted[Math.floor(n / 2)]
+      : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+    const ansStr = Number.isInteger(medNum) ? String(medNum) : medNum.toFixed(1);
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: `Find the median of:\n${shuffled.join(", ")}`,
+      answerType: "number",
+      expectedAnswer: ansStr,
+      displayAnswer: ansStr,
+      placeholder: "Enter median",
+      hint: isOdd
+        ? "Sort the numbers from least to greatest and pick the middle value."
+        : "Sort the numbers from least to greatest and average the two middle values.",
+      solutionSteps: [
+        `Sorted: ${sorted.join(", ")}`,
+        isOdd
+          ? `Middle value is ${ansStr}.`
+          : `Average of middle two: (${sorted[n / 2 - 1]} + ${sorted[n / 2]}) / 2 = ${ansStr}`,
+      ],
+      basePoints: 160,
+    };
+  };
+
+  // 3. Missing value to achieve a target mean
+  const qMissingForMean = (): Omit<MathQuestion, "id" | "index"> => {
+    const targetMean = rng.int(12, 24);
+    const v1 = targetMean + rng.int(-6, 5);
+    const v2 = targetMean + rng.int(-5, 6);
+    const v3 = targetMean + rng.int(-6, 6);
+    const x = 4 * targetMean - (v1 + v2 + v3);
+    const knownSum = v1 + v2 + v3;
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: `Four numbers are ${v1}, ${v2}, ${v3}, and x. If their mean is ${targetMean}, find x.`,
+      answerType: "number",
+      expectedAnswer: String(x),
+      displayAnswer: String(x).replace("-", "−"),
+      placeholder: "Enter x",
+      hint: "Multiply the target mean by 4 to get the required total sum, then subtract the 3 known values.",
+      solutionSteps: [
+        `Required sum = 4 × ${targetMean} = ${4 * targetMean}`,
+        `x = ${4 * targetMean} − (${v1} + ${v2} + ${v3}) = ${4 * targetMean} − ${knownSum} = ${x}`,
+      ],
+      basePoints: 165,
+    };
+  };
+
+  // 4. Simple probability (exact fraction or decimal)
+  const qProbability = (): Omit<MathQuestion, "id" | "index"> => {
+    const red = rng.int(2, 7);
+    const blue = rng.int(2, 7);
+    const green = rng.int(2, 6);
+    const total = red + blue + green;
+    const askNotGreen = rng.next() > 0.5;
+    const fav = askNotGreen ? red + blue : red;
+    const frac = formatFraction(fav, total);
+    const [ex1, ex2] = pickNonAnswerExamples(
+      ["3/11", "5/13", "2/9", "7/15"],
+      frac.canonical,
+      "number",
+      2,
+    );
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: askNotGreen
+        ? `A bag holds ${red} red, ${blue} blue, and ${green} green marbles. What is P(not green)?`
+        : `A bag holds ${red} red, ${blue} blue, and ${green} green marbles. What is P(red)?`,
+      subprompt: "Answer as a fraction or decimal",
+      answerType: "number",
+      expectedAnswer: frac.canonical,
+      displayAnswer: frac.display,
+      placeholder: `e.g. ${ex1} or ${ex2}`,
+      hint: "Probability = (favorable outcomes) / (total outcomes).",
+      solutionSteps: [
+        `Total marbles = ${red} + ${blue} + ${green} = ${total}`,
+        `Favorable = ${fav}, so P = ${fav}/${total} = ${frac.display}`,
+      ],
+      basePoints: 165,
+    };
+  };
+
+  // 5. Population variance of a 4-value symmetric dataset
+  const qVariance = (): Omit<MathQuestion, "id" | "index"> => {
+    const mean = rng.int(9, 21);
+    const pairs: Array<[number, number]> = [
+      [1, 3],
+      [2, 4],
+      [1, 5],
+      [2, 6],
+      [3, 5],
+      [0, 4],
+      [0, 2],
+    ];
+    const [a, b] = rng.pick(pairs);
+    const data = rng.shuffle([mean - b, mean - a, mean + a, mean + b]);
+    const sqSum = 2 * a * a + 2 * b * b;
+    const variance = sqSum / 4;
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: `Find the population variance (σ²) of:\n${data.join(", ")}`,
+      answerType: "number",
+      expectedAnswer: String(variance),
+      displayAnswer: String(variance),
+      placeholder: "Enter σ²",
+      hint: "Find the mean μ, square each (x − μ)², and divide the sum by 4.",
+      solutionSteps: [
+        `Mean μ = (${data.join(" + ")}) / 4 = ${mean}`,
+        `Squared deviations sum = ${sqSum}, so σ² = ${sqSum} / 4 = ${variance}`,
+      ],
+      basePoints: 185,
+    };
+  };
+
+  // 6. Expected value of a 2-outcome game
+  const qExpectedValue = (): Omit<MathQuestion, "id" | "index"> => {
+    const den = rng.pick([4, 5]);
+    const pNum = rng.int(1, den - 1);
+    const qNum = den - pNum;
+    const v1 = rng.pick([6, 8, 10, 12, 15, 20]);
+    const v2 = rng.pick([-4, 0, 2, 4, 5]);
+    const expectedNum = pNum * v1 + qNum * v2;
+    const frac = formatFraction(expectedNum, den);
+    const pDec = (pNum / den).toString();
+    const qDec = (qNum / den).toString();
+    const decVal = expectedNum / den;
+    const display = Number.isInteger(decVal)
+      ? String(decVal).replace("-", "−")
+      : String(decVal).replace("-", "−");
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: `A game pays ${v1} with probability ${pDec} and ${v2} with probability ${qDec}. Find the expected value E[X].`,
+      answerType: "number",
+      expectedAnswer: frac.canonical,
+      displayAnswer: display,
+      placeholder: "Enter E[X]",
+      hint: "Expected value: E[X] = Σ x · P(x).",
+      solutionSteps: [
+        `E[X] = (${v1})(${pDec}) + (${v2})(${qDec})`,
+        `= ${((v1 * pNum) / den).toString()} + ${((v2 * qNum) / den).toString()} = ${display}`,
+      ],
+      basePoints: 180,
+    };
+  };
+
+  // 7. Z-score calculation
+  const qZScore = (): Omit<MathQuestion, "id" | "index"> => {
+    const mu = rng.pick([50, 60, 70, 75, 80, 100]);
+    const sigma = rng.pick([4, 5, 8, 10]);
+    const delta = rng.pick([-15, -12, -10, -8, -6, -4, 4, 6, 8, 10, 12, 15]);
+    const x = mu + delta;
+    const frac = formatFraction(delta, sigma);
+    const decVal = delta / sigma;
+    const display = String(decVal).replace("-", "−");
+    const [ex1, ex2] = pickNonAnswerExamples(
+      ["1.75", "-2.25", "0.35", "-3.5"],
+      frac.canonical,
+      "number",
+      2,
+    );
+    return {
+      topic: "statistics",
+      tierLabel: "Stage 3 · Statistics",
+      prompt: `A distribution has mean μ = ${mu} and standard deviation σ = ${sigma}. Find the z-score of x = ${x}.`,
+      answerType: "number",
+      expectedAnswer: frac.canonical,
+      displayAnswer: display,
+      placeholder: `e.g. ${ex1} or ${ex2}`,
+      hint: "Z-score formula: z = (x − μ) / σ.",
+      solutionSteps: [
+        `z = (${x} − ${mu}) / ${sigma} = ${delta} / ${sigma}`,
+        `z = ${display}`,
+      ],
+      basePoints: 175,
+    };
+  };
+
+  const pool = rng.shuffle([
+    qMean,
+    qMedian,
+    qMissingForMean,
+    qProbability,
+    qVariance,
+    qExpectedValue,
+    qZScore,
+  ]);
+  return pool.slice(0, 4).map((fn) => fn());
+}
+
+// ---------- TIER 4: LINEAR EQUATIONS & SYSTEMS (Q13–Q16) ----------
 
 function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">> {
   // 1. Slope between two points
@@ -566,7 +815,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     );
     return {
       topic: "linear",
-      tierLabel: "Stage 3 · Linear Eq",
+      tierLabel: "Stage 4 · Linear Eq",
       prompt: `Find the slope m of the line through (${x1}, ${y1}) and (${x2}, ${y2}).`,
       answerType: "number",
       expectedAnswer: frac.canonical,
@@ -590,7 +839,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     const y0 = m * x0 + b;
     return {
       topic: "linear",
-      tierLabel: "Stage 3 · Linear Eq",
+      tierLabel: "Stage 4 · Linear Eq",
       prompt: `A line with slope m = ${m} passes through (${x0}, ${y0}). Find its y-intercept b.`,
       answerType: "number",
       expectedAnswer: String(b),
@@ -621,7 +870,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     );
     return {
       topic: "linear",
-      tierLabel: "Stage 3 · Linear Eq",
+      tierLabel: "Stage 4 · Linear Eq",
       prompt: `Find the slope of a line perpendicular to  ${a}x${signedTerm(b, "y")} = ${c}.`,
       answerType: "number",
       expectedAnswer: perp.canonical,
@@ -653,7 +902,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     const ans = askX ? x : y;
     return {
       topic: "linear",
-      tierLabel: "Stage 3 · Linear Eq",
+      tierLabel: "Stage 4 · Linear Eq",
       prompt: `Solve the system for ${askX ? "x" : "y"}:\n${eq1}\n${eq2}`,
       answerType: "number",
       expectedAnswer: String(ans),
@@ -677,7 +926,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     const det = a * d - b * c;
     return {
       topic: "linear",
-      tierLabel: "Stage 3 · Linear Eq",
+      tierLabel: "Stage 4 · Linear Eq",
       prompt: `Compute det([ ${a}, ${b} ; ${c}, ${d} ])`,
       subprompt: "2×2 matrix with top row [a, b] and bottom row [c, d]",
       answerType: "number",
@@ -711,7 +960,7 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
     );
     return {
       topic: "linear",
-      tierLabel: "Stage 3 · Linear Eq",
+      tierLabel: "Stage 4 · Linear Eq",
       prompt: `Find the intersection point (x, y) of:\n${l1}  and  ${l2}`,
       subprompt: "Format as (x, y)",
       answerType: "pair",
@@ -728,10 +977,10 @@ function makeLinearTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">
   };
 
   const pool = rng.shuffle([qSlope, qIntercept, qPerpSlope, qSystem, qDeterminant, qIntersection]);
-  return pool.slice(0, 5).map((fn) => fn());
+  return pool.slice(0, 4).map((fn) => fn());
 }
 
-// ---------- TIER 4: CALCULUS (Q16–Q20) ----------
+// ---------- TIER 5: CALCULUS (Q17–Q20) ----------
 
 function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index">> {
   // 1. Removable discontinuity limit: lim_{x->a} (x² - a²)/(x - a) or (x² + (b-a)x - ab)/(x - a)
@@ -745,7 +994,7 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const denStr = a >= 0 ? `x − ${a}` : `x + ${Math.abs(a)}`;
     return {
       topic: "calculus",
-      tierLabel: "Stage 4 · Calculus",
+      tierLabel: "Stage 5 · Calculus",
       prompt: `Evaluate  lim(x → ${a})  (${numStr}) / (${denStr})`,
       answerType: "number",
       expectedAnswer: String(val),
@@ -780,7 +1029,7 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     );
     return {
       topic: "calculus",
-      tierLabel: "Stage 4 · Calculus",
+      tierLabel: "Stage 5 · Calculus",
       prompt: `Find f'(x) for  f(x) = ${fStr}`,
       subprompt: `Write expression using ^ for powers (e.g. ${subEx})`,
       answerType: "expression",
@@ -806,7 +1055,7 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const fStr = `${signedTerm(a, "x³", true)}${signedTerm(b, "x²")}${signedTerm(c, "x")}`;
     return {
       topic: "calculus",
-      tierLabel: "Stage 4 · Calculus",
+      tierLabel: "Stage 5 · Calculus",
       prompt: `Find the slope of the tangent to f(x) = ${fStr} at x = ${k}.`,
       answerType: "number",
       expectedAnswer: String(slope),
@@ -833,7 +1082,7 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const integrand = `${signedTerm(3 * p, "x²", true)}${signedTerm(2 * q, "x")}${signedTerm(r)}`;
     return {
       topic: "calculus",
-      tierLabel: "Stage 4 · Calculus",
+      tierLabel: "Stage 5 · Calculus",
       prompt: `Evaluate  ∫[${low} to ${high}] (${integrand}) dx`,
       answerType: "number",
       expectedAnswer: String(val),
@@ -858,7 +1107,7 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const extremumWord = a > 0 ? "minimum" : "maximum";
     return {
       topic: "calculus",
-      tierLabel: "Stage 4 · Calculus",
+      tierLabel: "Stage 5 · Calculus",
       prompt: `At what x does f(x) = ${fStr} reach its ${extremumWord}?`,
       answerType: "number",
       expectedAnswer: String(critX),
@@ -884,7 +1133,7 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     const inside = `${a}x${signedTerm(b)}`;
     return {
       topic: "calculus",
-      tierLabel: "Stage 4 · Calculus",
+      tierLabel: "Stage 5 · Calculus",
       prompt: `If f(x) = (${inside})^${n}, find f'(${k}).`,
       answerType: "number",
       expectedAnswer: String(val),
@@ -907,18 +1156,19 @@ function makeCalculusTemplates(rng: Rng): Array<Omit<MathQuestion, "id" | "index
     qCriticalPoint,
     qChainRule,
   ]);
-  return pool.slice(0, 5).map((fn) => fn());
+  return pool.slice(0, 4).map((fn) => fn());
 }
 
 /**
  * Generates an escalating 20-question gauntlet:
- * Q1–Q5: Algebra, Q6–Q10: Geometry, Q11–Q15: Linear Equations, Q16–Q20: Calculus
+ * Q1–Q4: Algebra, Q5–Q8: Geometry, Q9–Q12: Statistics, Q13–Q16: Linear Equations, Q17–Q20: Calculus
  */
 export function generateGauntlet(seed: string): MathQuestion[] {
   const rng = createRng(seed);
   const raw: Array<Omit<MathQuestion, "id" | "index">> = [
     ...makeAlgebraTemplates(rng),
     ...makeGeometryTemplates(rng),
+    ...makeStatisticsTemplates(rng),
     ...makeLinearTemplates(rng),
     ...makeCalculusTemplates(rng),
   ];
@@ -942,23 +1192,23 @@ export function generatePracticeGauntlet(
   const rng = createRng(seed);
   const blocked = new Set<string>(excludePrompts);
 
-  const pickFiveFresh = (
+  const pickFourFresh = (
     maker: (r: Rng) => Array<Omit<MathQuestion, "id" | "index">>,
   ): Array<Omit<MathQuestion, "id" | "index">> => {
     const selected: Array<Omit<MathQuestion, "id" | "index">> = [];
-    for (let attempt = 0; attempt < 40 && selected.length < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 40 && selected.length < 4; attempt += 1) {
       const batch = maker(rng);
       for (const q of batch) {
         if (!blocked.has(q.prompt)) {
           blocked.add(q.prompt);
           selected.push(q);
-          if (selected.length === 5) break;
+          if (selected.length === 4) break;
         }
       }
     }
-    if (selected.length < 5) {
+    if (selected.length < 4) {
       for (const q of maker(rng)) {
-        if (selected.length >= 5) break;
+        if (selected.length >= 4) break;
         selected.push(q);
       }
     }
@@ -966,10 +1216,11 @@ export function generatePracticeGauntlet(
   };
 
   const raw: Array<Omit<MathQuestion, "id" | "index">> = [
-    ...pickFiveFresh(makeAlgebraTemplates),
-    ...pickFiveFresh(makeGeometryTemplates),
-    ...pickFiveFresh(makeLinearTemplates),
-    ...pickFiveFresh(makeCalculusTemplates),
+    ...pickFourFresh(makeAlgebraTemplates),
+    ...pickFourFresh(makeGeometryTemplates),
+    ...pickFourFresh(makeStatisticsTemplates),
+    ...pickFourFresh(makeLinearTemplates),
+    ...pickFourFresh(makeCalculusTemplates),
   ];
 
   return raw.map((q, idx) => ({
